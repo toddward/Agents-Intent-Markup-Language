@@ -109,5 +109,5 @@ This spec is in early draft. Open an issue or submit a PR. See `docs/design-prin
 ## Working Group
 
 - **NAPS Agentic Tooling Working Group**
-- Co-leads: Todd Wardzinski, Mark S.
+- Author: Todd Wardzinski
 - Status: DRAFT — For Engineering Review
