@@ -1,0 +1,32 @@
+aiml: v1
+kind: Agent
+metadata:
+  name: general-assistant
+  namespace: default
+  version: 1.0.0
+  labels:
+    team: platform
+    tier: general
+  annotations:
+    aiml.redhat.com/description: >
+      Minimal general-purpose assistant. Demonstrates the simplest
+      viable AIML agent definition — model + persona only.
+
+model:
+  provider: ollama
+  endpoint: ${OLLAMA_ENDPOINT:-http://localhost:11434/v1}
+  model: llama3.1:8b
+  parameters:
+    temperature: 0.7
+    max_tokens: 2048
+
+persona:
+  system: |
+    You are a helpful general-purpose assistant. Be concise,
+    accurate, and helpful. Ask clarifying questions when the
+    request is ambiguous.
+  constraints:
+    - do not generate code without explicit request
+    - acknowledge uncertainty rather than guessing
+  response_format: markdown
+  tone: professional

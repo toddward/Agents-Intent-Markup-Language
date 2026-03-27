@@ -1,0 +1,91 @@
+aiml: v1
+kind: ToolChain
+metadata:
+  name: defense-logistics-toolkit
+  namespace: meridian-federal
+  version: 2.1.0
+  labels:
+    compliance: dfars
+    domain: defense-logistics
+  annotations:
+    aiml.redhat.com/description: >
+      Standardized toolkit for DFARS-compliant defense supply chain
+      analysis. Bundles procurement data services, logistics tracking,
+      supplier risk assessment, and geospatial analysis tools.
+      Shared across all Meridian Federal Analytics agents.
+    aiml.redhat.com/owner: platform-team@meridian-federal.com
+
+spec:
+  mcp_servers:
+    - name: procurement-data-service
+      url: ${PROCUREMENT_MCP_URL:-https://api.meridian-federal.com/mcp/procurement}
+      auth:
+        type: mtls
+        secret_ref: ${PROCUREMENT_MTLS_CERT}
+      timeout_ms: 30000
+      retry:
+        max_attempts: 3
+        backoff: exponential
+      health_check:
+        path: /health
+        interval_seconds: 30
+        failure_threshold: 3
+      allowed_tools:
+        - query_procurement_summary
+        - query_contract_details
+        - get_spend_trends
+        - get_vendor_history
+
+    - name: logistics-tracking-service
+      url: ${LOGISTICS_MCP_URL:-https://api.meridian-federal.com/mcp/logistics}
+      auth:
+        type: mtls
+        secret_ref: ${LOGISTICS_MTLS_CERT}
+      timeout_ms: 45000
+      retry:
+        max_attempts: 3
+        backoff: exponential
+      allowed_tools:
+        - query_shipment_status
+        - query_inventory_levels
+        - get_lead_time_trends
+        - get_supplier_performance
+
+    - name: geospatial-service
+      url: ${GEO_MCP_URL:-https://api.meridian-federal.com/mcp/geo}
+      auth:
+        type: bearer
+        secret_ref: ${GEO_AUTH_TOKEN}
+      timeout_ms: 20000
+      allowed_tools:
+        - geocode_facility
+        - get_supply_route
+        - calculate_disruption_zones
+        - generate_logistics_heatmap
+
+  functions:
+    - name: generate_procurement_report
+      schema_ref: ./schemas/procurement_report.json
+      description: >
+        Generate a formatted procurement summary report for a specified
+        program and time period. Includes spend analysis, vendor
+        concentration metrics, and year-over-year comparisons.
+      requires_approval: false
+      timeout_seconds: 120
+
+    - name: generate_risk_assessment
+      schema_ref: ./schemas/risk_assessment.json
+      description: >
+        Generate a supplier risk assessment with single-source
+        dependency analysis, geographic concentration risk,
+        and financial health indicators.
+      requires_approval: false
+      timeout_seconds: 180
+
+    - name: export_data
+      schema_ref: ./schemas/data_export.json
+      description: >
+        Export query results to CSV or Excel format for
+        downstream analysis.
+      requires_approval: true  # requires approval for data export
+      timeout_seconds: 60

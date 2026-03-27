@@ -1,0 +1,564 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aiml.redhat.com/schemas/aiml-v1.schema.json",
+  "title": "AIML v1 Schema",
+  "description": "JSON Schema for validating AI Markup Language (AIML) v1 documents.",
+  "type": "object",
+  "required": ["aiml", "kind", "metadata"],
+  "properties": {
+    "aiml": {
+      "type": "string",
+      "const": "v1",
+      "description": "AIML specification version."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["Agent", "ToolChain", "Policy", "Pipeline", "Memory"],
+      "description": "Resource kind."
+    },
+    "metadata": {
+      "$ref": "#/$defs/Metadata"
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "Agent" } } },
+      "then": {
+        "required": ["model", "persona"],
+        "properties": {
+          "model": { "$ref": "#/$defs/ModelSpec" },
+          "persona": { "$ref": "#/$defs/PersonaSpec" },
+          "tools": { "$ref": "#/$defs/ToolsSpec" },
+          "memory": { "$ref": "#/$defs/MemorySpec" },
+          "guardrails": { "$ref": "#/$defs/GuardrailsSpec" },
+          "scaling": { "$ref": "#/$defs/ScalingSpec" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "ToolChain" } } },
+      "then": {
+        "required": ["spec"],
+        "properties": {
+          "spec": { "$ref": "#/$defs/ToolChainSpec" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "Policy" } } },
+      "then": {
+        "required": ["spec"],
+        "properties": {
+          "spec": { "$ref": "#/$defs/PolicySpec" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "Pipeline" } } },
+      "then": {
+        "required": ["spec"],
+        "properties": {
+          "spec": { "$ref": "#/$defs/PipelineSpec" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "Metadata": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9\\-]{0,61}[a-z0-9]$",
+          "description": "DNS-compatible unique identifier."
+        },
+        "namespace": {
+          "type": "string",
+          "description": "Logical grouping / Kubernetes namespace."
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+(-[a-zA-Z0-9.]+)?$",
+          "description": "Semantic version."
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    },
+
+    "ModelSpec": {
+      "type": "object",
+      "required": ["provider", "model"],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": ["vllm", "openai", "anthropic", "ollama", "custom"]
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "Provider endpoint URL. Supports ${VAR} substitution."
+        },
+        "model": {
+          "type": "string",
+          "description": "Model identifier."
+        },
+        "api_version": {
+          "type": "string"
+        },
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "temperature": { "type": "number", "minimum": 0, "maximum": 2 },
+            "max_tokens": { "type": "integer", "minimum": 1 },
+            "top_p": { "type": "number", "minimum": 0, "maximum": 1 },
+            "top_k": { "type": "integer", "minimum": 1 },
+            "stop_sequences": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        },
+        "fallback": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["provider", "model"],
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": ["vllm", "openai", "anthropic", "ollama", "custom"]
+              },
+              "model": { "type": "string" },
+              "endpoint": { "type": "string" },
+              "condition": {
+                "type": "string",
+                "enum": ["primary_unavailable", "latency_exceeded", "error_rate_exceeded"]
+              },
+              "max_latency_ms": { "type": "integer" }
+            }
+          }
+        },
+        "rate_limit": {
+          "type": "object",
+          "properties": {
+            "requests_per_minute": { "type": "integer" },
+            "tokens_per_minute": { "type": "integer" },
+            "burst_allowance": { "type": "integer" }
+          }
+        }
+      }
+    },
+
+    "PersonaSpec": {
+      "type": "object",
+      "properties": {
+        "system": {
+          "type": "string",
+          "description": "Inline system prompt."
+        },
+        "system_ref": {
+          "type": "string",
+          "description": "Path to external system prompt file."
+        },
+        "constraints": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "response_format": {
+          "type": "string",
+          "enum": ["markdown", "json", "structured"]
+        },
+        "tone": {
+          "type": "string",
+          "enum": ["professional", "casual", "technical"]
+        },
+        "language": {
+          "type": "string",
+          "description": "BCP 47 language tag."
+        },
+        "max_response_tokens": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+
+    "MCPServerSpec": {
+      "type": "object",
+      "required": ["name", "url"],
+      "properties": {
+        "name": { "type": "string" },
+        "url": { "type": "string", "format": "uri" },
+        "auth": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["bearer", "mtls", "oauth2", "api_key"]
+            },
+            "secret_ref": { "type": "string" }
+          }
+        },
+        "timeout_ms": { "type": "integer", "minimum": 1 },
+        "retry": {
+          "type": "object",
+          "properties": {
+            "max_attempts": { "type": "integer", "minimum": 1 },
+            "backoff": {
+              "type": "string",
+              "enum": ["exponential", "linear", "constant"]
+            }
+          }
+        },
+        "allowed_tools": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "blocked_tools": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "health_check": {
+          "type": "object",
+          "properties": {
+            "path": { "type": "string" },
+            "interval_seconds": { "type": "integer" },
+            "failure_threshold": { "type": "integer" }
+          }
+        }
+      }
+    },
+
+    "FunctionSpec": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string" },
+        "schema_ref": { "type": "string" },
+        "description": { "type": "string" },
+        "requires_approval": { "type": "boolean", "default": false },
+        "timeout_seconds": { "type": "integer" }
+      }
+    },
+
+    "CodeExecutionSpec": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "runtime": { "type": "string" },
+        "sandbox": {
+          "type": "string",
+          "enum": ["gvisor", "firecracker", "none"]
+        },
+        "allowed_packages": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "blocked_packages": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "resource_limits": {
+          "type": "object",
+          "properties": {
+            "cpu": { "type": "string" },
+            "memory": { "type": "string" },
+            "timeout_seconds": { "type": "integer" }
+          }
+        },
+        "network_access": { "type": "boolean", "default": false }
+      }
+    },
+
+    "ToolsSpec": {
+      "type": "object",
+      "properties": {
+        "toolchain_ref": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string" },
+            "version": { "type": "string" }
+          }
+        },
+        "mcp_servers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/MCPServerSpec" }
+        },
+        "functions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/FunctionSpec" }
+        },
+        "code_execution": { "$ref": "#/$defs/CodeExecutionSpec" }
+      }
+    },
+
+    "MemorySpec": {
+      "type": "object",
+      "properties": {
+        "strategy": {
+          "type": "string",
+          "enum": ["none", "conversation", "rag", "hybrid"]
+        },
+        "conversation": {
+          "type": "object",
+          "properties": {
+            "max_turns": { "type": "integer" },
+            "summarization": { "type": "boolean" },
+            "summarize_after": { "type": "integer" }
+          }
+        },
+        "vector_store": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "enum": ["pgvector", "milvus", "qdrant", "chroma", "weaviate"]
+            },
+            "connection": { "type": "string" },
+            "collection": { "type": "string" },
+            "embedding_model": { "type": "string" },
+            "dimensions": { "type": "integer" }
+          }
+        },
+        "retrieval": {
+          "type": "object",
+          "properties": {
+            "top_k": { "type": "integer" },
+            "rerank": { "type": "boolean" },
+            "rerank_model": { "type": "string" },
+            "min_score": { "type": "number", "minimum": 0, "maximum": 1 },
+            "max_context_tokens": { "type": "integer" }
+          }
+        }
+      }
+    },
+
+    "GuardrailsSpec": {
+      "type": "object",
+      "properties": {
+        "content_policy": {
+          "type": "object",
+          "properties": {
+            "ref": { "type": "string" },
+            "inline": {
+              "type": "object",
+              "properties": {
+                "blocked_topics": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "required_disclaimers": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "pii_handling": {
+          "type": "object",
+          "properties": {
+            "detection": {
+              "type": "string",
+              "enum": ["presidio", "comprehend", "custom"]
+            },
+            "action": {
+              "type": "string",
+              "enum": ["redact", "mask", "block"]
+            },
+            "entity_types": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        },
+        "classification": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string",
+              "enum": ["UNCLASSIFIED", "CUI", "SECRET", "TOP_SECRET"]
+            },
+            "handling_caveats": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "spillage_action": {
+              "type": "string",
+              "enum": ["block_and_alert", "block", "log"]
+            }
+          }
+        },
+        "human_in_loop": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["trigger", "action"],
+            "properties": {
+              "trigger": { "type": "string" },
+              "action": {
+                "type": "string",
+                "enum": ["escalate", "block_and_notify", "require_approval"]
+              },
+              "notification": { "type": "string" },
+              "timeout_minutes": { "type": "integer" },
+              "approvers": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          }
+        },
+        "audit": {
+          "type": "object",
+          "properties": {
+            "log_all_interactions": { "type": "boolean" },
+            "log_tool_calls": { "type": "boolean" },
+            "destination": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": ["splunk", "elasticsearch", "s3", "cloudwatch"]
+                },
+                "endpoint": { "type": "string" },
+                "index": { "type": "string" }
+              }
+            },
+            "retention_days": { "type": "integer", "minimum": 1 },
+            "include_tokens": { "type": "boolean" }
+          }
+        }
+      }
+    },
+
+    "ScalingSpec": {
+      "type": "object",
+      "properties": {
+        "replicas": { "type": "integer", "minimum": 1 },
+        "autoscaling": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "minReplicas": { "type": "integer", "minimum": 1 },
+            "maxReplicas": { "type": "integer", "minimum": 1 },
+            "targetConcurrency": { "type": "integer" }
+          }
+        }
+      }
+    },
+
+    "ToolChainSpec": {
+      "type": "object",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "string" },
+        "mcp_servers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/MCPServerSpec" }
+        },
+        "functions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/FunctionSpec" }
+        },
+        "code_execution": { "$ref": "#/$defs/CodeExecutionSpec" }
+      }
+    },
+
+    "PolicySpec": {
+      "type": "object",
+      "properties": {
+        "inherits": { "type": "string" },
+        "pii_handling": {
+          "type": "object",
+          "properties": {
+            "detection": { "type": "string" },
+            "action": { "type": "string" },
+            "entity_types": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "classification": {
+          "type": "object",
+          "properties": {
+            "level": { "type": "string" },
+            "handling_caveats": { "type": "array", "items": { "type": "string" } },
+            "spillage_action": { "type": "string" }
+          }
+        },
+        "content_filters": {
+          "type": "object",
+          "properties": {
+            "blocked_topics": { "type": "array", "items": { "type": "string" } },
+            "required_disclaimers": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "audit": {
+          "type": "object",
+          "properties": {
+            "log_all_interactions": { "type": "boolean" },
+            "retention_days": { "type": "integer" },
+            "compliance_report_schedule": { "type": "string" }
+          }
+        }
+      }
+    },
+
+    "PipelineSpec": {
+      "type": "object",
+      "required": ["stages"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["router", "chain", "parallel", "map_reduce"]
+        },
+        "input_schema": {
+          "type": "object"
+        },
+        "stages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string" },
+              "type": {
+                "type": "string",
+                "enum": ["agent", "router", "checkpoint", "transform"]
+              },
+              "agent_ref": {
+                "type": ["string", "object"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "namespace": { "type": "string" }
+                }
+              },
+              "inputs": { "type": "array", "items": { "type": "string" } },
+              "outputs": { "type": "array", "items": { "type": "string" } },
+              "rules": { "type": "array" },
+              "checkpoint": { "type": "object" },
+              "handoff": { "type": "object" }
+            }
+          }
+        },
+        "error_handling": {
+          "type": "object",
+          "properties": {
+            "on_failure": {
+              "type": "string",
+              "enum": ["retry", "fallback", "escalate"]
+            },
+            "max_retries": { "type": "integer" },
+            "fallback_agent": { "type": ["string", "object"] }
+          }
+        }
+      }
+    }
+  }
+}

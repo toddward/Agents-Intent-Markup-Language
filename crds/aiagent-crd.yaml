@@ -1,0 +1,489 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: aiagents.aiml.redhat.com
+  annotations:
+    aiml.redhat.com/spec-version: v0.1.0
+    description: "Defines a single AI agent with model, persona, tools, memory, and guardrails."
+spec:
+  group: aiml.redhat.com
+  names:
+    kind: AIAgent
+    listKind: AIAgentList
+    plural: aiagents
+    singular: aiagent
+    shortNames:
+      - aia
+    categories:
+      - aiml
+      - ai
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Provider
+          type: string
+          jsonPath: .spec.model.provider
+        - name: Model
+          type: string
+          jsonPath: .spec.model.model
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Endpoint
+          type: string
+          jsonPath: .status.endpoint
+          priority: 1
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: AIAgent defines a single AI agent configuration.
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              type: object
+              required:
+                - model
+                - persona
+              properties:
+                # ── Model Configuration ──
+                model:
+                  type: object
+                  required:
+                    - provider
+                    - model
+                  properties:
+                    provider:
+                      type: string
+                      enum: [vllm, openai, anthropic, ollama, custom]
+                      description: Inference provider type.
+                    endpoint:
+                      type: string
+                      description: Provider endpoint URL.
+                    endpointRef:
+                      type: object
+                      description: Reference to a Kubernetes Service for the model endpoint.
+                      properties:
+                        name:
+                          type: string
+                        namespace:
+                          type: string
+                        port:
+                          type: integer
+                    model:
+                      type: string
+                      description: Model identifier.
+                    apiVersion:
+                      type: string
+                      description: Provider API version.
+                    parameters:
+                      type: object
+                      properties:
+                        temperature:
+                          type: string
+                        maxTokens:
+                          type: string
+                        topP:
+                          type: string
+                        topK:
+                          type: string
+                        stopSequences:
+                          type: array
+                          items:
+                            type: string
+                    fallback:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                          - provider
+                          - model
+                        properties:
+                          provider:
+                            type: string
+                            enum: [vllm, openai, anthropic, ollama, custom]
+                          model:
+                            type: string
+                          endpoint:
+                            type: string
+                          secretRef:
+                            type: object
+                            properties:
+                              name:
+                                type: string
+                              key:
+                                type: string
+                          condition:
+                            type: string
+                            enum: [primary_unavailable, latency_exceeded, error_rate_exceeded]
+                          maxLatencyMs:
+                            type: integer
+                    rateLimit:
+                      type: object
+                      properties:
+                        requestsPerMinute:
+                          type: integer
+                        tokensPerMinute:
+                          type: integer
+                        burstAllowance:
+                          type: integer
+
+                # ── Persona ──
+                persona:
+                  type: object
+                  properties:
+                    system:
+                      type: string
+                      description: Inline system prompt.
+                    systemPromptConfigMap:
+                      type: object
+                      description: Reference to a ConfigMap containing the system prompt.
+                      properties:
+                        name:
+                          type: string
+                        key:
+                          type: string
+                    constraints:
+                      type: array
+                      items:
+                        type: string
+                      description: Behavioral constraint statements.
+                    responseFormat:
+                      type: string
+                      enum: [markdown, json, structured]
+                    tone:
+                      type: string
+                      enum: [professional, casual, technical]
+                    language:
+                      type: string
+                    maxResponseTokens:
+                      type: integer
+
+                # ── Tools ──
+                tools:
+                  type: object
+                  properties:
+                    toolChainRef:
+                      type: object
+                      description: Reference to an AIToolChain resource.
+                      properties:
+                        name:
+                          type: string
+                        version:
+                          type: string
+                    mcpServers:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                          - name
+                          - url
+                        properties:
+                          name:
+                            type: string
+                          url:
+                            type: string
+                          authSecretRef:
+                            type: object
+                            properties:
+                              name:
+                                type: string
+                              key:
+                                type: string
+                          authType:
+                            type: string
+                            enum: [bearer, mtls, oauth2, api_key]
+                          timeoutMs:
+                            type: integer
+                          retry:
+                            type: object
+                            properties:
+                              maxAttempts:
+                                type: integer
+                              backoff:
+                                type: string
+                                enum: [exponential, linear, constant]
+                          allowedTools:
+                            type: array
+                            items:
+                              type: string
+                          blockedTools:
+                            type: array
+                            items:
+                              type: string
+                    functions:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                          - name
+                        properties:
+                          name:
+                            type: string
+                          schemaConfigMap:
+                            type: object
+                            properties:
+                              name:
+                                type: string
+                              key:
+                                type: string
+                          description:
+                            type: string
+                          requiresApproval:
+                            type: boolean
+                          timeoutSeconds:
+                            type: integer
+                    codeExecution:
+                      type: object
+                      properties:
+                        enabled:
+                          type: boolean
+                        runtime:
+                          type: string
+                        sandbox:
+                          type: string
+                          enum: [gvisor, firecracker, none]
+                        allowedPackages:
+                          type: array
+                          items:
+                            type: string
+                        blockedPackages:
+                          type: array
+                          items:
+                            type: string
+                        resources:
+                          type: object
+                          properties:
+                            limits:
+                              type: object
+                              properties:
+                                cpu:
+                                  type: string
+                                memory:
+                                  type: string
+                            requests:
+                              type: object
+                              properties:
+                                cpu:
+                                  type: string
+                                memory:
+                                  type: string
+                        timeoutSeconds:
+                          type: integer
+                        networkAccess:
+                          type: boolean
+
+                # ── Memory ──
+                memory:
+                  type: object
+                  properties:
+                    strategy:
+                      type: string
+                      enum: [none, conversation, rag, hybrid]
+                    conversation:
+                      type: object
+                      properties:
+                        maxTurns:
+                          type: integer
+                        summarization:
+                          type: boolean
+                        summarizeAfter:
+                          type: integer
+                    vectorStore:
+                      type: object
+                      properties:
+                        provider:
+                          type: string
+                          enum: [pgvector, milvus, qdrant, chroma, weaviate]
+                        connectionSecretRef:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            key:
+                              type: string
+                        collection:
+                          type: string
+                        embeddingModel:
+                          type: string
+                        dimensions:
+                          type: integer
+                    retrieval:
+                      type: object
+                      properties:
+                        topK:
+                          type: integer
+                        rerank:
+                          type: boolean
+                        rerankModel:
+                          type: string
+                        minScore:
+                          type: number
+                        maxContextTokens:
+                          type: integer
+                    memoryRef:
+                      type: object
+                      description: Reference to a shared AIMemory resource.
+                      properties:
+                        name:
+                          type: string
+
+                # ── Guardrails ──
+                guardrails:
+                  type: object
+                  properties:
+                    policyRef:
+                      type: object
+                      description: Reference to an AIPolicy resource.
+                      properties:
+                        name:
+                          type: string
+                    piiHandling:
+                      type: object
+                      properties:
+                        detector:
+                          type: string
+                          enum: [presidio, comprehend, custom]
+                        action:
+                          type: string
+                          enum: [redact, mask, block]
+                        entityTypes:
+                          type: array
+                          items:
+                            type: string
+                    classification:
+                      type: object
+                      properties:
+                        level:
+                          type: string
+                          enum: [UNCLASSIFIED, CUI, SECRET, TOP_SECRET]
+                        handlingCaveats:
+                          type: array
+                          items:
+                            type: string
+                        spillageAction:
+                          type: string
+                          enum: [block_and_alert, block, log]
+                    humanInLoop:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                          - trigger
+                          - action
+                        properties:
+                          trigger:
+                            type: string
+                            description: CEL expression.
+                          action:
+                            type: string
+                            enum: [escalate, block_and_notify, require_approval]
+                          notificationRef:
+                            type: object
+                            properties:
+                              type:
+                                type: string
+                              channel:
+                                type: string
+                          timeoutMinutes:
+                            type: integer
+                          approvers:
+                            type: array
+                            items:
+                              type: string
+                    audit:
+                      type: object
+                      properties:
+                        logAllInteractions:
+                          type: boolean
+                        logToolCalls:
+                          type: boolean
+                        destinationRef:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                        retentionDays:
+                          type: integer
+                        includeTokens:
+                          type: boolean
+
+                # ── Scaling ──
+                scaling:
+                  type: object
+                  properties:
+                    replicas:
+                      type: integer
+                    autoscaling:
+                      type: object
+                      properties:
+                        enabled:
+                          type: boolean
+                        minReplicas:
+                          type: integer
+                        maxReplicas:
+                          type: integer
+                        targetConcurrency:
+                          type: integer
+                    disruptionBudget:
+                      type: object
+                      properties:
+                        minAvailable:
+                          x-kubernetes-int-or-string: true
+
+            # ── Status ──
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                  enum: [Pending, Provisioning, Ready, Degraded, Failed]
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      status:
+                        type: string
+                      reason:
+                        type: string
+                      message:
+                        type: string
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                observedGeneration:
+                  type: integer
+                  format: int64
+                endpoint:
+                  type: string
+                metrics:
+                  type: object
+                  properties:
+                    requestsPerMinute:
+                      type: integer
+                    avgLatencyMs:
+                      type: integer
+                    tokenUsage:
+                      type: object
+                      properties:
+                        input:
+                          type: integer
+                          format: int64
+                        output:
+                          type: integer
+                          format: int64

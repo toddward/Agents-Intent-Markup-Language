@@ -1,0 +1,38 @@
+aiml: v1
+kind: Policy
+metadata:
+  name: base-enterprise
+  version: 1.0.0
+  labels:
+    aiml.redhat.com/framework: enterprise
+    aiml.redhat.com/tier: base
+  annotations:
+    aiml.redhat.com/description: >
+      Base enterprise policy. All other policies should inherit from
+      this to ensure minimum governance standards. Establishes baseline
+      PII handling, content filtering, and audit requirements.
+
+spec:
+  pii_handling:
+    detection: presidio
+    action: mask
+    entity_types:
+      - SSN
+      - PHONE
+      - EMAIL
+      - CREDIT_CARD
+
+  classification:
+    level: UNCLASSIFIED
+    spillage_action: log
+
+  content_filters:
+    blocked_topics:
+      - exploitation
+    required_disclaimers:
+      - ai_generated
+
+  audit:
+    log_all_interactions: true
+    retention_days: 365
+    compliance_report_schedule: "0 0 1 */3 *"  # quarterly

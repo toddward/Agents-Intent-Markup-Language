@@ -1,0 +1,154 @@
+aiml: v1
+kind: Pipeline
+metadata:
+  name: supply-chain-analytics-pipeline
+  namespace: meridian-federal
+  version: 1.0.0
+  labels:
+    team: naps
+    domain: defense-logistics
+  annotations:
+    aiml.redhat.com/description: >
+      Multi-agent pipeline for supply chain analytics workflows
+      at Meridian Federal Analytics. Routes incoming requests through
+      intent classification, then dispatches to specialized agents
+      for data analysis or report generation with human checkpoints.
+
+spec:
+  type: router
+
+  input_schema:
+    type: object
+    required:
+      - query
+    properties:
+      query:
+        type: string
+        description: Natural language query from the analyst.
+      data_source:
+        type: string
+        enum: [procurement, logistics, combined]
+        default: combined
+      program:
+        type: string
+        description: Program name or contract identifier.
+      time_range:
+        type: object
+        properties:
+          start:
+            type: string
+            format: date
+          end:
+            type: string
+            format: date
+
+  stages:
+    # ── Stage 1: Classify the analyst's intent ──
+    - name: classify-intent
+      type: agent
+      agent_ref:
+        name: intent-classifier
+      outputs:
+        - intent       # analyze_data | generate_report | compare | explore
+        - confidence
+        - entities      # extracted entities (program, vendor, commodity, etc.)
+      handoff:
+        strategy: context-pass
+        include_history: false
+
+    # ── Stage 2: Route based on classified intent ──
+    - name: route
+      type: router
+      rules:
+        - when: "intent == 'analyze_data' && confidence >= 0.8"
+          goto: data-analyst
+        - when: "intent == 'generate_report' && confidence >= 0.8"
+          goto: report-writer
+        - when: "intent == 'compare'"
+          goto: comparative-analyst
+        - when: "confidence < 0.8"
+          goto: clarification
+        - default:
+            goto: general-assistant
+
+    # ── Stage 3a: Data analysis ──
+    - name: data-analyst
+      type: agent
+      agent_ref:
+        name: supply-chain-analyst
+      inputs:
+        - query
+        - entities
+        - data_source
+      outputs:
+        - analysis_result
+        - visualizations
+        - data_quality_notes
+      handoff:
+        strategy: context-pass
+        include_history: true
+        max_context_tokens: 16384
+
+    # ── Stage 3b: Report generation with human checkpoint ──
+    - name: report-writer
+      type: agent
+      agent_ref:
+        name: report-writer
+      inputs:
+        - query
+        - entities
+        - data_source
+        - program
+      outputs:
+        - report_draft
+        - data_sources_used
+      handoff:
+        strategy: context-pass
+        include_history: true
+      checkpoint:
+        require_approval: true
+        approvers:
+          - team-lead
+          - compliance-officer
+        timeout_minutes: 60
+
+    # ── Stage 3c: Comparative analysis ──
+    - name: comparative-analyst
+      type: agent
+      agent_ref:
+        name: comparative-analyst
+      inputs:
+        - query
+        - entities
+        - time_range
+      outputs:
+        - comparison_result
+        - methodology_notes
+      handoff:
+        strategy: context-pass
+        include_history: true
+
+    # ── Stage 3d: Clarification request ──
+    - name: clarification
+      type: agent
+      agent_ref:
+        name: general-assistant
+      inputs:
+        - query
+        - intent
+        - confidence
+      outputs:
+        - clarified_query
+      handoff:
+        strategy: summary
+        include_history: false
+
+  error_handling:
+    on_failure: fallback
+    max_retries: 2
+    fallback_agent:
+      name: general-assistant
+
+  timeout:
+    pipeline_timeout_minutes: 30
+    stage_timeout_minutes: 10

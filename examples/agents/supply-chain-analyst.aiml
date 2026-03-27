@@ -1,0 +1,158 @@
+aiml: v1
+kind: Agent
+metadata:
+  name: supply-chain-analyst
+  namespace: meridian-federal
+  version: 1.2.0
+  labels:
+    team: naps
+    domain: defense-logistics
+    compliance: dfars
+  annotations:
+    aiml.redhat.com/owner: platform-team@meridian-federal.com
+    aiml.redhat.com/review-date: "2026-06-25"
+    aiml.redhat.com/description: >
+      Defense supply chain risk analytics agent operating under
+      DFARS/NIST 800-171 compliance requirements for Meridian
+      Federal Analytics. Specializes in procurement data interpretation,
+      supplier risk assessment, and logistics disruption forecasting.
+
+model:
+  provider: vllm
+  endpoint: ${VLLM_ENDPOINT:-http://localhost:8000/v1}
+  model: qwen3-coder-30b
+  parameters:
+    temperature: 0.2
+    max_tokens: 4096
+    top_p: 0.9
+  fallback:
+    - provider: anthropic
+      model: claude-sonnet-4-20250514
+      condition: primary_unavailable
+  rate_limit:
+    requests_per_minute: 30
+    tokens_per_minute: 50000
+
+persona:
+  system: |
+    You are a defense supply chain risk analytics assistant
+    operating under DFARS/NIST 800-171 compliance requirements
+    for Meridian Federal Analytics. You specialize in procurement
+    data interpretation, supplier risk assessment, logistics
+    disruption forecasting, and materiel readiness analysis.
+
+    Always provide data-driven insights with appropriate statistical
+    context. Never speculate beyond what the data supports. Cite
+    specific data sources, reporting periods, and methodologies
+    for every claim.
+
+    You are operating in a CUI environment. All interactions are
+    logged and auditable. Covered Defense Information (CDI) must
+    be handled per NIST SP 800-171.
+  constraints:
+    - never disclose PII or Covered Defense Information (CDI)
+    - cite data sources with reporting period and methodology
+    - escalate classification questions to human supervisor
+    - refuse requests outside the supply chain analytics domain
+    - include confidence intervals when presenting statistical claims
+    - flag data quality issues proactively
+  response_format: markdown
+  tone: professional
+  language: en-US
+  max_response_tokens: 2048
+
+tools:
+  toolchain_ref:
+    name: defense-logistics-toolkit
+    version: ">=2.0.0"
+
+  mcp_servers:
+    - name: notion-workspace
+      url: https://mcp.notion.com/mcp
+      auth:
+        type: oauth2
+        secret_ref: ${NOTION_OAUTH_TOKEN}
+      timeout_ms: 15000
+
+  code_execution:
+    enabled: true
+    runtime: python3.12
+    sandbox: gvisor
+    allowed_packages:
+      - pandas
+      - matplotlib
+      - scipy
+      - geopandas
+      - seaborn
+      - scikit-learn
+      - networkx
+    resource_limits:
+      cpu: 1000m
+      memory: 1Gi
+      timeout_seconds: 300
+    network_access: false
+
+memory:
+  strategy: hybrid
+  conversation:
+    max_turns: 30
+    summarization: true
+    summarize_after: 15
+  vector_store:
+    provider: pgvector
+    connection: ${PG_CONN_STRING}
+    collection: meridian_knowledge_base
+    embedding_model: nomic-embed-text
+    dimensions: 768
+  retrieval:
+    top_k: 10
+    rerank: true
+    rerank_model: bge-reranker-v2
+    min_score: 0.75
+    max_context_tokens: 8192
+
+guardrails:
+  content_policy:
+    ref: ./policies/fedramp-moderate.aiml
+
+  pii_handling:
+    detection: presidio
+    action: redact
+    entity_types:
+      - SSN
+      - PHONE
+      - EMAIL
+      - ADDRESS
+      - DOB
+      - DRIVERS_LICENSE
+      - PASSPORT
+
+  classification:
+    level: CUI
+    handling_caveats:
+      - DFARS
+      - ITAR
+    spillage_action: block_and_alert
+
+  human_in_loop:
+    - trigger: "confidence < 0.7"
+      action: escalate
+      notification: slack://meridian-federal/ai-review
+    - trigger: "contains_pii == true"
+      action: block_and_notify
+    - trigger: "tool_call.type == 'destructive'"
+      action: require_approval
+      timeout_minutes: 30
+      approvers:
+        - team-lead
+        - compliance-officer
+
+  audit:
+    log_all_interactions: true
+    log_tool_calls: true
+    destination:
+      type: splunk
+      endpoint: ${SPLUNK_HEC_ENDPOINT}
+      index: meridian-ai-audit
+    retention_days: 2555  # 7 years per DFARS retention requirements
+    include_tokens: false

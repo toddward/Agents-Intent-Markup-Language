@@ -1,0 +1,152 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: aipolicies.aiml.redhat.com
+  annotations:
+    aiml.redhat.com/spec-version: v0.1.0
+    description: "Governance and compliance policies applied across AIAgents."
+spec:
+  group: aiml.redhat.com
+  names:
+    kind: AIPolicy
+    listKind: AIPolicyList
+    plural: aipolicies
+    singular: aipolicy
+    shortNames:
+      - aip
+    categories:
+      - aiml
+      - ai
+  scope: Cluster
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Framework
+          type: string
+          jsonPath: .metadata.labels.aiml\.redhat\.com/framework
+        - name: Classification
+          type: string
+          jsonPath: .spec.classification.level
+        - name: Agents
+          type: integer
+          jsonPath: .status.boundAgents
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: AIPolicy defines governance rules applied across agents.
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              type: object
+              properties:
+                inheritsFrom:
+                  type: object
+                  description: Reference to a parent AIPolicy for inheritance.
+                  properties:
+                    name:
+                      type: string
+                piiHandling:
+                  type: object
+                  properties:
+                    detector:
+                      type: string
+                      enum: [presidio, comprehend, custom]
+                    action:
+                      type: string
+                      enum: [redact, mask, block]
+                    entityTypes:
+                      type: array
+                      items:
+                        type: string
+                    customPatterns:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                          pattern:
+                            type: string
+                          action:
+                            type: string
+                            enum: [redact, mask, block]
+                classification:
+                  type: object
+                  properties:
+                    level:
+                      type: string
+                      enum: [UNCLASSIFIED, CUI, SECRET, TOP_SECRET]
+                    handlingCaveats:
+                      type: array
+                      items:
+                        type: string
+                    spillageAction:
+                      type: string
+                      enum: [blockAndAlert, block, log]
+                contentFilters:
+                  type: object
+                  properties:
+                    blockedTopics:
+                      type: array
+                      items:
+                        type: string
+                    requiredDisclaimers:
+                      type: array
+                      items:
+                        type: string
+                    maxOutputLength:
+                      type: integer
+                audit:
+                  type: object
+                  properties:
+                    logAllInteractions:
+                      type: boolean
+                    retentionDays:
+                      type: integer
+                    complianceReportSchedule:
+                      type: string
+                      description: Cron expression for automated compliance reports.
+                    destinationRef:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        namespace:
+                          type: string
+            status:
+              type: object
+              properties:
+                boundAgents:
+                  type: integer
+                  description: Number of AIAgents referencing this policy.
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      status:
+                        type: string
+                      reason:
+                        type: string
+                      message:
+                        type: string
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                lastComplianceReport:
+                  type: string
+                  format: date-time

@@ -1,0 +1,193 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: aipipelines.aiml.redhat.com
+  annotations:
+    aiml.redhat.com/spec-version: v0.1.0
+    description: "Multi-agent orchestration workflows with routing, chaining, and checkpoints."
+spec:
+  group: aiml.redhat.com
+  names:
+    kind: AIPipeline
+    listKind: AIPipelineList
+    plural: aipipelines
+    singular: aipipeline
+    shortNames:
+      - aipl
+    categories:
+      - aiml
+      - ai
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Type
+          type: string
+          jsonPath: .spec.type
+        - name: Stages
+          type: integer
+          jsonPath: .status.totalStages
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: AIPipeline defines multi-agent orchestration workflows.
+          properties:
+            apiVersion:
+              type: string
+            kind:
+              type: string
+            metadata:
+              type: object
+            spec:
+              type: object
+              required:
+                - stages
+              properties:
+                type:
+                  type: string
+                  enum: [router, chain, parallel, map_reduce]
+                  description: Pipeline orchestration pattern.
+                inputSchema:
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true
+                  description: JSON Schema defining pipeline input.
+                stages:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - name
+                    properties:
+                      name:
+                        type: string
+                      type:
+                        type: string
+                        enum: [agent, router, checkpoint, transform]
+                        default: agent
+                      agentRef:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                          namespace:
+                            type: string
+                      inputs:
+                        type: array
+                        items:
+                          type: string
+                      outputs:
+                        type: array
+                        items:
+                          type: string
+                      rules:
+                        type: array
+                        description: Routing rules (for type router).
+                        items:
+                          type: object
+                          properties:
+                            when:
+                              type: string
+                              description: CEL expression.
+                            agentRef:
+                              type: object
+                              properties:
+                                name:
+                                  type: string
+                            goto:
+                              type: string
+                            default:
+                              type: object
+                              properties:
+                                agentRef:
+                                  type: object
+                                  properties:
+                                    name:
+                                      type: string
+                                escalate:
+                                  type: boolean
+                      checkpoint:
+                        type: object
+                        properties:
+                          requireApproval:
+                            type: boolean
+                          approvers:
+                            type: array
+                            items:
+                              type: string
+                          timeoutMinutes:
+                            type: integer
+                      handoff:
+                        type: object
+                        properties:
+                          strategy:
+                            type: string
+                            enum: [context-pass, summary, selective]
+                          includeHistory:
+                            type: boolean
+                          maxContextTokens:
+                            type: integer
+                errorHandling:
+                  type: object
+                  properties:
+                    onFailure:
+                      type: string
+                      enum: [retry, fallback, escalate]
+                    maxRetries:
+                      type: integer
+                    fallbackAgentRef:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                timeout:
+                  type: object
+                  properties:
+                    pipelineTimeoutMinutes:
+                      type: integer
+                    stageTimeoutMinutes:
+                      type: integer
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                  enum: [Pending, Running, Ready, Degraded, Failed]
+                totalStages:
+                  type: integer
+                conditions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      type:
+                        type: string
+                      status:
+                        type: string
+                      reason:
+                        type: string
+                      message:
+                        type: string
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                stageStatus:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      phase:
+                        type: string
+                      agentReady:
+                        type: boolean

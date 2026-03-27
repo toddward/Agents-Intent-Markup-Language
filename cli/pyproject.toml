@@ -1,0 +1,27 @@
+[project]
+name = "aiml-cli"
+version = "0.1.0"
+description = "CLI tool for the Agents Intent Markup Language (AIML) specification"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = [
+    "click>=8.1",
+    "pyyaml>=6.0",
+    "jsonschema>=4.20",
+    "httpx>=0.27",
+    "rich>=13.0",
+    "deepdiff>=7.0",
+]
+
+[project.scripts]
+aiml = "aiml_cli.main:cli"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+aiml_cli = ["templates/*.yaml"]
